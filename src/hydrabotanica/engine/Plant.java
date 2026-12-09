@@ -135,4 +135,9 @@ public abstract class Plant implements WaterAction, FertilizeAction, Reportable,
         String state = dead ? "DEAD (Water Cut Off)" : (needsWater() ? "Needs Water" : "Healthy");
         return name + " [" + species + "] | " + state + " | Health: " + healthScore + "%";
     }
+
+
+
+	
+	
 }
