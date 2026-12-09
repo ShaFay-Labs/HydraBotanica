@@ -29,6 +29,7 @@ public class Main {
         }
 
         controller.refreshAll(u1, false);
+        // ...
 
         SwingUtilities.invokeLater(() -> {
             PlantCareGUI gui = new PlantCareGUI(u1, controller);
