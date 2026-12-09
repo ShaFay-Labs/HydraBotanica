@@ -1,24 +1,36 @@
 package hydrabotanica.engine;
 
+import hydrabotanica.ai.AiPlantAdvisorService;
+import hydrabotanica.ai.PlantCareAdvice;
+import hydrabotanica.ui.FloatingBotWidget;
+
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class PlantCareGUI extends JFrame {
     private User user;
     private CareController controller;
     private SmartAiAdvisor aiHelper = new SmartAiAdvisor();
+    private AiPlantAdvisorService onlineAdvisorService = new AiPlantAdvisorService();
+    private FloatingBotWidget floatingBotWidget;
+    private JPanel mainRootPanel;
+    private Plant selectedPlantForAi;
+
     private boolean warmWeather = false;
     private boolean autoWaterEnabled = true;
-
     private CardLayout cardLayout;
     private JPanel contentPanel;
     private List<PillButton> navButtons = new ArrayList<>();
@@ -30,89 +42,98 @@ public class PlantCareGUI extends JFrame {
     private PillToggle urgentOnlyBtn;
     private PillToggle autoWaterToggleBtn;
 
-    // Dashboard stats, Immediate Attention strip & live log
+    // Dashboard stats, charts, priority strip & live log
     private JLabel totalValLbl, dueWaterValLbl, dueFertValLbl, deadValLbl, attentionCountLbl;
     private JPanel attentionListPanel;
     private JTextArea activityLog;
     private JLabel toastBannerLbl;
     private JPanel toastBannerPanel;
+    private HealthDonutChartPanel donutChartPanel;
+    private MetricsBarChartPanel barChartPanel;
+    private SoilTelemetryChartPanel soilChartPanel;
+    private FertilizerReserveChartPanel fertChartPanel;
+
+    // AI Studio screen components
+    private JComboBox<String> aiPlantSelector;
+    private JTextArea aiStudioReportArea;
+    private JLabel aiStudioSummaryLbl;
 
     // Dynamic card containers
     private JPanel waterCardsGrid, soilCardsGrid, fertCardsGrid, deadCardsGrid, aiCardsGrid;
     private JTextArea notesArea;
 
-    // Botanical Palette
-    private final Color SIDEBAR_TOP = new Color(14, 46, 33);
-    private final Color SIDEBAR_BOTTOM = new Color(26, 86, 61);
-    private final Color SIDEBAR_ACTIVE = new Color(54, 152, 108);
+    // Cohesive Botanical Palette
+    private final Color SIDEBAR_TOP = new Color(12, 42, 30);
+    private final Color SIDEBAR_BOTTOM = new Color(22, 78, 55);
+    private final Color SIDEBAR_ACTIVE = new Color(38, 148, 98);
     private final Color SIDEBAR_HOVER = new Color(255, 255, 255, 26);
-    private final Color MAIN_BG = new Color(240, 246, 243);
+    private final Color MAIN_BG = new Color(238, 246, 242);
     private final Color CARD_BG = Color.WHITE;
-    private final Color PRIMARY_GREEN = new Color(33, 130, 86);
-    private final Color TEAL_ACCENT = new Color(25, 116, 146);
-    private final Color AMBER_ACCENT = new Color(204, 126, 24);
-    private final Color DANGER_RED = new Color(188, 54, 54);
-    private final Color PURPLE_AI = new Color(98, 70, 164);
-    private final Color TEXT_DARK = new Color(24, 36, 31);
-    private final Color TEXT_MUTED = new Color(92, 108, 100);
+    private final Color PRIMARY_GREEN = new Color(24, 134, 84);
+    private final Color TEAL_ACCENT = new Color(18, 118, 152);
+    private final Color AMBER_ACCENT = new Color(212, 128, 22);
+    private final Color DANGER_RED = new Color(190, 52, 52);
+    private final Color SAGE_ACCENT = new Color(47, 133, 102);
+    private final Color TEXT_DARK = new Color(20, 34, 28);
+    private final Color TEXT_MUTED = new Color(86, 104, 96);
 
     public PlantCareGUI(User user, CareController controller) {
         this.user = user;
         this.controller = controller;
-
+        if (!user.getPlans().isEmpty()) {
+            this.selectedPlantForAi = user.getPlans().get(0).getPlant();
+        }
         setTitle("HydraBotanica — Automated Plant Care Studio (" + user.getUsername() + ")");
-        setSize(1240, 725);
-        setMinimumSize(new Dimension(1080, 630));
+        setSize(1280, 760);
+        setMinimumSize(new Dimension(1100, 650));
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
-
         initLayout();
         refreshAllScreens();
     }
 
     private void initLayout() {
-        setLayout(new BorderLayout());
+        JLayeredPane layeredPane = getLayeredPane();
+        mainRootPanel = new JPanel(new BorderLayout());
 
-        // ================= GRADIENT LEFT SIDEBAR =================
+        // ================= LEFT SIDEBAR =================
         GradientSidebar sidebar = new GradientSidebar(SIDEBAR_TOP, SIDEBAR_BOTTOM);
-        sidebar.setPreferredSize(new Dimension(264, 725));
+        sidebar.setPreferredSize(new Dimension(266, 760));
         sidebar.setLayout(new BoxLayout(sidebar, BoxLayout.Y_AXIS));
-        sidebar.setBorder(new EmptyBorder(20, 16, 20, 16));
+        sidebar.setBorder(new EmptyBorder(18, 15, 18, 15));
 
-        RoundedPanel brandBadge = new RoundedPanel(16, new Color(255, 255, 255, 24), new Color(255, 255, 255, 48));
+        RoundedPanel brandBadge = new RoundedPanel(14, new Color(255, 255, 255, 22), new Color(110, 231, 183, 110));
         brandBadge.setLayout(new BorderLayout(11, 2));
         brandBadge.setBorder(new EmptyBorder(12, 13, 12, 13));
-        brandBadge.setMaximumSize(new Dimension(232, 70));
+        brandBadge.setMaximumSize(new Dimension(236, 70));
         brandBadge.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel logoIcon = new JLabel(new VectorGlyphIcon("LEAF", 26, new Color(132, 242, 182)));
+        JLabel logoIcon = new JLabel(new VectorGlyphIcon("LEAF", 26, new Color(110, 231, 183)));
         JPanel brandText = new JPanel();
         brandText.setOpaque(false);
         brandText.setLayout(new BoxLayout(brandText, BoxLayout.Y_AXIS));
-
         JLabel brand = new JLabel("HydraBotanica");
         brand.setForeground(Color.WHITE);
         brand.setFont(new Font("SansSerif", Font.BOLD, 18));
-
         JLabel subBrand = new JLabel("Grower: " + user.getUsername());
-        subBrand.setForeground(new Color(194, 235, 214));
+        subBrand.setForeground(new Color(167, 243, 208));
         subBrand.setFont(new Font("SansSerif", Font.PLAIN, 12));
-
         brandText.add(brand);
         brandText.add(subBrand);
         brandBadge.add(logoIcon, BorderLayout.WEST);
         brandBadge.add(brandText, BorderLayout.CENTER);
 
         sidebar.add(brandBadge);
-        sidebar.add(Box.createVerticalStrut(18));
+        sidebar.add(Box.createVerticalStrut(16));
 
         String[][] screens = {
-                {"DASHBOARD", "Dashboard & Priority", "HOME"},
+                {"DASHBOARD", "Dashboard & Charts", "HOME"},
                 {"WATER", "Watering & Schedule", "DROP"},
                 {"SOIL", "Soil & Moisture", "SOIL"},
                 {"FERTILIZER", "Fertilization Care", "FERT"},
                 {"DEAD", "Dead Plants & Cutoff", "CUTOFF"},
                 {"AI", "Smart Care Rules", "AI"},
+                {"AI_STUDIO", "AI Care Studio", "LEAF"},
                 {"MANAGE", "Add / Manage Plants", "PLUS"}
         };
 
@@ -122,49 +143,48 @@ public class PlantCareGUI extends JFrame {
 
         for (String[] s : screens) {
             PillButton btn = new PillButton(s[1], new VectorGlyphIcon(s[2], 16, Color.WHITE),
-                    new Color(255, 255, 255, 14), SIDEBAR_HOVER, 16);
+                    new Color(255, 255, 255, 14), SIDEBAR_HOVER, 12);
             btn.setHorizontalAlignment(SwingConstants.LEFT);
-            btn.setMaximumSize(new Dimension(232, 39));
+            btn.setMaximumSize(new Dimension(236, 38));
             btn.setAlignmentX(Component.LEFT_ALIGNMENT);
             btn.addActionListener(e -> {
                 cardLayout.show(contentPanel, s[0]);
                 highlightNav(btn);
+                if ("AI_STUDIO".equals(s[0])) {
+                    syncAiStudioPlant();
+                }
             });
             navButtons.add(btn);
             sidebar.add(btn);
-            sidebar.add(Box.createVerticalStrut(7));
+            sidebar.add(Box.createVerticalStrut(6));
         }
 
         sidebar.add(Box.createVerticalGlue());
-
         PillButton simDayBtn = new PillButton("Advance +1 Day", new VectorGlyphIcon("CLOCK", 16, Color.WHITE),
-                new Color(44, 156, 103), new Color(56, 178, 118), 20);
+                new Color(32, 158, 102), new Color(46, 182, 120), 14);
         simDayBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        simDayBtn.setMaximumSize(new Dimension(232, 42));
+        simDayBtn.setMaximumSize(new Dimension(236, 42));
         simDayBtn.addActionListener(e -> {
             controller.simulateNextDay(user, warmWeather, autoWaterEnabled);
             refreshAllScreens();
-            if (autoWaterEnabled) {
-                showSuccessFeedback("Advanced +1 day and ran automated watering for due plants.");
-            } else {
-                showSuccessFeedback("Advanced +1 day (Auto-Water toggle is OFF).");
-            }
+            showSuccessFeedback(autoWaterEnabled
+                    ? "Advanced +1 day and ran automated watering for due plants."
+                    : "Advanced +1 day (Auto-Water toggle is OFF).");
         });
         sidebar.add(simDayBtn);
-
-        add(sidebar, BorderLayout.WEST);
+        mainRootPanel.add(sidebar, BorderLayout.WEST);
 
         // ================= TOP TOAST + FILTER BAR + SCREENS =================
         JPanel rightContainer = new JPanel(new BorderLayout());
         rightContainer.setBackground(MAIN_BG);
 
         toastBannerPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 8));
-        toastBannerPanel.setBackground(new Color(218, 245, 230));
-        toastBannerPanel.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(172, 222, 194)));
+        toastBannerPanel.setBackground(new Color(214, 246, 228));
+        toastBannerPanel.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(165, 220, 190)));
         toastBannerLbl = new JLabel("Automation ready. Auto-watering on +1 Day is ACTIVE.");
         toastBannerLbl.setIcon(new VectorGlyphIcon("CHECK_CIRCLE", 18, PRIMARY_GREEN));
         toastBannerLbl.setFont(new Font("SansSerif", Font.BOLD, 13));
-        toastBannerLbl.setForeground(new Color(18, 88, 53));
+        toastBannerLbl.setForeground(new Color(16, 86, 52));
         toastBannerPanel.add(toastBannerLbl);
 
         JPanel topStack = new JPanel(new BorderLayout());
@@ -178,24 +198,168 @@ public class PlantCareGUI extends JFrame {
         contentPanel.add(buildFertilizerScreen(), "FERTILIZER");
         contentPanel.add(buildDeadPlantScreen(), "DEAD");
         contentPanel.add(buildAiScreen(), "AI");
+        contentPanel.add(buildAiStudioScreen(), "AI_STUDIO");
         contentPanel.add(buildManageScreen(), "MANAGE");
 
         rightContainer.add(contentPanel, BorderLayout.CENTER);
-        add(rightContainer, BorderLayout.CENTER);
+        mainRootPanel.add(rightContainer, BorderLayout.CENTER);
+
+        layeredPane.add(mainRootPanel, JLayeredPane.DEFAULT_LAYER);
+        layeredPane.addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                mainRootPanel.setBounds(0, 0, layeredPane.getWidth(), layeredPane.getHeight());
+            }
+        });
+        SwingUtilities.invokeLater(() -> mainRootPanel.setBounds(0, 0, layeredPane.getWidth(), layeredPane.getHeight()));
+
+        floatingBotWidget = new FloatingBotWidget(
+                layeredPane,
+                onlineAdvisorService,
+                new FloatingBotWidget.PlantContextProvider() {
+                    private Plan currentPlan() {
+                        if (selectedPlantForAi != null) {
+                            for (Plan plan : user.getPlans()) {
+                                if (plan.getPlant() == selectedPlantForAi) {
+                                    return plan;
+                                }
+                            }
+                        }
+                        return user.getPlans().isEmpty() ? null : user.getPlans().get(0);
+                    }
+
+                    @Override
+                    public String getPlantId() {
+                        Plan p = currentPlan();
+                        return p == null ? "none" : p.getPlant().getName() + "_" + p.getPlant().getSpecies();
+                    }
+
+                    @Override
+                    public String getPlantName() {
+                        Plan p = currentPlan();
+                        return p == null ? "No Plant" : p.getPlant().getName();
+                    }
+
+                    @Override
+                    public String getSpecies() {
+                        Plan p = currentPlan();
+                        return p == null ? "Unknown" : p.getPlant().getSpecies();
+                    }
+
+                    @Override
+                    public double getSoilQualityPercent() {
+                        Plan p = currentPlan();
+                        return p == null ? 0.0 : p.getPlant().getSoilInfo().getQualityScore();
+                    }
+
+                    @Override
+                    public double getMoisturePercent() {
+                        Plan p = currentPlan();
+                        return p == null ? 0.0 : p.getPlant().getSoilInfo().getMoistureLevel();
+                    }
+
+                    @Override
+                    public int getNeglectedDays() {
+                        Plan p = currentPlan();
+                        return p == null ? 0 : p.getPlant().getDaysSinceWatered();
+                    }
+
+                    @Override
+                    public int getDeathThresholdDays() {
+                        Plan p = currentPlan();
+                        return p == null ? CareConstants.MAX_NEGLECT_DAYS_DEAD : p.getPlant().getSuggestedDeathDays();
+                    }
+
+                    @Override
+                    public boolean isWarmWeatherEnabled() {
+                        return warmWeather;
+                    }
+
+                    @Override
+                    public boolean isDead() {
+                        Plan p = currentPlan();
+                        return p != null && p.getPlant().isDead();
+                    }
+                },
+                (plantId, advice) -> {
+                    for (Plan plan : user.getPlans()) {
+                        Plant p = plan.getPlant();
+                        String id = p.getName() + "_" + p.getSpecies();
+                        if (id.equals(plantId)) {
+                            p.setSuggestedDeathDays(advice.getSuggestedDeathDays());
+                            p.setAiAdvice("AI [" + advice.getSuggestedDeathDays() + "d drought limit]: "
+                                    + advice.getSoilRecommendation() + " | " + advice.getFertilizerRecommendation());
+                            controller.refreshAll(user, warmWeather);
+                            refreshAllScreens();
+                            showSuccessFeedback("Updated " + p.getName() + " drought limit to "
+                                    + p.getSuggestedDeathDays() + " days.");
+                            break;
+                        }
+                    }
+                }
+        );
+
         highlightNav(navButtons.get(0));
     }
 
-    private JPanel buildFilterBar() {
-        RoundedPanel bar = new RoundedPanel(0, new Color(232, 240, 236), new Color(204, 218, 211));
-        bar.setLayout(new FlowLayout(FlowLayout.LEFT, 8, 8));
-        bar.setBorder(new EmptyBorder(4, 12, 4, 12));
+    private void selectPlantForAi(Plant plant) {
+        this.selectedPlantForAi = plant;
+        if (floatingBotWidget != null) {
+            floatingBotWidget.refreshForSelectedPlant();
+        }
+        syncAiStudioPlant();
+    }
 
-        // Search input pill with magnifying icon
-        RoundedPanel searchPill = new RoundedPanel(16, Color.WHITE, new Color(186, 204, 195));
+    private void syncAiStudioPlant() {
+        if (aiPlantSelector == null) return;
+        List<String> names = new ArrayList<>();
+        for (Plan plan : user.getPlans()) {
+            names.add(plan.getPlant().getName() + " (" + plan.getPlant().getSpecies() + ")");
+        }
+        aiPlantSelector.setModel(new DefaultComboBoxModel<>(names.toArray(new String[0])));
+        if (selectedPlantForAi != null) {
+            String target = selectedPlantForAi.getName() + " (" + selectedPlantForAi.getSpecies() + ")";
+            aiPlantSelector.setSelectedItem(target);
+        }
+        updateAiStudioSummary();
+    }
+
+    private void updateAiStudioSummary() {
+        if (aiStudioSummaryLbl == null) return;
+        Plant p = getSelectedPlantFromComboOrActive();
+        if (p == null) {
+            aiStudioSummaryLbl.setText("No plants available.");
+            return;
+        }
+        aiStudioSummaryLbl.setText(String.format(
+                "Target: %s [%s]  |  Health: %d%%  |  Soil: %d%%  |  Moisture: %d%%  |  Neglect: %d / %d days",
+                p.getName(), p.getSpecies(), p.getHealthScore(),
+                p.getSoilInfo().getQualityScore(), p.getSoilInfo().getMoistureLevel(),
+                p.getDaysSinceWatered(), p.getSuggestedDeathDays()
+        ));
+    }
+
+    private Plant getSelectedPlantFromComboOrActive() {
+        if (aiPlantSelector != null && aiPlantSelector.getSelectedIndex() >= 0
+                && aiPlantSelector.getSelectedIndex() < user.getPlans().size()) {
+            Plant chosen = user.getPlans().get(aiPlantSelector.getSelectedIndex()).getPlant();
+            selectedPlantForAi = chosen;
+            return chosen;
+        }
+        return selectedPlantForAi != null ? selectedPlantForAi
+                : (user.getPlans().isEmpty() ? null : user.getPlans().get(0).getPlant());
+    }
+
+    private JPanel buildFilterBar() {
+        RoundedPanel bar = new RoundedPanel(0, new Color(231, 243, 237), new Color(198, 218, 208));
+        bar.setLayout(new FlowLayout(FlowLayout.LEFT, 9, 8));
+        bar.setBorder(new EmptyBorder(3, 12, 3, 12));
+
+        RoundedPanel searchPill = new RoundedPanel(16, Color.WHITE, new Color(180, 206, 193));
         searchPill.setLayout(new BorderLayout(6, 0));
-        searchPill.setBorder(new EmptyBorder(4, 10, 4, 8));
-        searchPill.setPreferredSize(new Dimension(175, 32));
-        searchPill.add(new JLabel(new VectorGlyphIcon("SEARCH", 14, TEXT_MUTED)), BorderLayout.WEST);
+        searchPill.setBorder(new EmptyBorder(4, 12, 4, 10));
+        searchPill.setPreferredSize(new Dimension(176, 32));
+        searchPill.add(new JLabel(new VectorGlyphIcon("SEARCH", 13, TEXT_MUTED)), BorderLayout.WEST);
 
         searchField = new JTextField();
         searchField.setBorder(null);
@@ -206,18 +370,18 @@ public class PlantCareGUI extends JFrame {
         searchField.addCaretListener(e -> refreshAllScreens());
         searchPill.add(searchField, BorderLayout.CENTER);
 
-        speciesFilterBox = createStyledCombo(new String[]{"All Species", "Flower", "Succulent", "Herb"}, 124);
+        speciesFilterBox = createPillCombo(new String[]{"All Species", "Flower", "Succulent", "Herb"}, 130);
         speciesFilterBox.addActionListener(e -> refreshAllScreens());
 
-        statusFilterBox = createStyledCombo(new String[]{"All Statuses", "Water Due", "Fertilizer Due", "Cut Off / Dead", "Healthy"}, 142);
+        statusFilterBox = createPillCombo(new String[]{"All Statuses", "Water Due", "Fertilizer Due", "Cut Off / Dead", "Healthy"}, 148);
         statusFilterBox.addActionListener(e -> refreshAllScreens());
 
-        urgentOnlyBtn = new PillToggle("Immediate Attention", new VectorGlyphIcon("AI", 13, AMBER_ACCENT),
-                AMBER_ACCENT, Color.WHITE, new Color(196, 208, 202));
+        urgentOnlyBtn = new PillToggle("Immediate Care", new VectorGlyphIcon("AI", 13, AMBER_ACCENT),
+                AMBER_ACCENT, Color.WHITE, new Color(184, 206, 195));
         urgentOnlyBtn.addActionListener(e -> refreshAllScreens());
 
         autoWaterToggleBtn = new PillToggle("Auto-Water (+1d)", new VectorGlyphIcon("DROP", 13, Color.WHITE),
-                PRIMARY_GREEN, Color.WHITE, new Color(196, 208, 202));
+                PRIMARY_GREEN, Color.WHITE, new Color(184, 206, 195));
         autoWaterToggleBtn.setSelected(true);
         autoWaterToggleBtn.addActionListener(e -> {
             autoWaterEnabled = autoWaterToggleBtn.isSelected();
@@ -225,7 +389,7 @@ public class PlantCareGUI extends JFrame {
         });
 
         PillButton clearBtn = new PillButton("Reset", new VectorGlyphIcon("RESET", 13, Color.WHITE),
-                new Color(104, 120, 112), new Color(82, 96, 89), 16);
+                new Color(88, 112, 101), new Color(68, 90, 80), 16);
         clearBtn.addActionListener(e -> {
             searchField.setText("");
             speciesFilterBox.setSelectedIndex(0);
@@ -244,11 +408,24 @@ public class PlantCareGUI extends JFrame {
         return bar;
     }
 
-    private JComboBox<String> createStyledCombo(String[] items, int width) {
-        JComboBox<String> box = new JComboBox<>(items);
+    private JComboBox<String> createPillCombo(String[] items, int width) {
+        JComboBox<String> box = new JComboBox<>(items) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(Color.WHITE);
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 16, 16));
+                g2.setColor(new Color(180, 206, 193));
+                g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1, getHeight() - 1, 16, 16));
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        box.setOpaque(false);
         box.setFont(new Font("SansSerif", Font.BOLD, 12));
-        box.setBackground(Color.WHITE);
         box.setForeground(TEXT_DARK);
+        box.setBorder(new EmptyBorder(2, 10, 2, 6));
         box.setPreferredSize(new Dimension(width, 32));
         box.setCursor(new Cursor(Cursor.HAND_CURSOR));
         return box;
@@ -260,18 +437,15 @@ public class PlantCareGUI extends JFrame {
         String speciesSel = speciesFilterBox == null ? "All Species" : (String) speciesFilterBox.getSelectedItem();
         String statusSel = statusFilterBox == null ? "All Statuses" : (String) statusFilterBox.getSelectedItem();
         boolean urgentOnly = urgentOnlyBtn != null && urgentOnlyBtn.isSelected();
-
         if (!query.isEmpty()) {
             boolean hitName = p.getName().toLowerCase().contains(query);
             boolean hitSpecies = p.getSpecies().toLowerCase().contains(query);
             boolean hitAdvice = p.getAiAdvice().toLowerCase().contains(query);
             if (!hitName && !hitSpecies && !hitAdvice) return false;
         }
-
         if (speciesSel != null && !"All Species".equals(speciesSel)) {
             if (!p.getSpecies().equalsIgnoreCase(speciesSel)) return false;
         }
-
         if (statusSel != null && !"All Statuses".equals(statusSel)) {
             switch (statusSel) {
                 case "Water Due":
@@ -288,44 +462,71 @@ public class PlantCareGUI extends JFrame {
                     break;
             }
         }
-
         if (urgentOnly && !aiHelper.needsImmediateAttention(p)) {
             return false;
         }
-
         return true;
     }
 
-    // =========================================================================
-    // SCREEN 1: DASHBOARD & IMMEDIATE ATTENTION PRIORITY QUEUE
-    // =========================================================================
     private JPanel buildDashboardScreen() {
         JPanel panel = createScreenWrapper(
-                "Automated Botanical Command & Priority Queue",
-                "Automates watering for due plants, blocks dead/cut-off plants, and surfaces urgent care items first."
+                "Botanical Command, Analytics & Priority Queue",
+                "Interactive garden status donut chart, grouped health/soil/moisture bars, and urgent plant actions."
         );
 
         JPanel statsGrid = new JPanel(new GridLayout(1, 5, 10, 0));
         statsGrid.setOpaque(false);
-
         totalValLbl = new JLabel("0");
         attentionCountLbl = new JLabel("0");
         dueWaterValLbl = new JLabel("0");
         dueFertValLbl = new JLabel("0");
         deadValLbl = new JLabel("0");
-
         statsGrid.add(createStatCard("Total Plants", totalValLbl, "LEAF", PRIMARY_GREEN));
         statsGrid.add(createStatCard("Immediate Care", attentionCountLbl, "AI", AMBER_ACCENT));
         statsGrid.add(createStatCard("Water Due", dueWaterValLbl, "DROP", TEAL_ACCENT));
-        statsGrid.add(createStatCard("Fertilizer Due", dueFertValLbl, "FERT", new Color(156, 104, 24)));
+        statsGrid.add(createStatCard("Fertilizer Due", dueFertValLbl, "FERT", SAGE_ACCENT));
         statsGrid.add(createStatCard("Dead / Cut Off", deadValLbl, "CUTOFF", DANGER_RED));
 
-        RoundedPanel attentionCard = new RoundedPanel(18, CARD_BG);
-        attentionCard.setLayout(new BorderLayout(0, 8));
-        attentionCard.setBorder(new EmptyBorder(12, 16, 12, 16));
+        JPanel chartsRow = new JPanel(new GridLayout(1, 2, 12, 0));
+        chartsRow.setOpaque(false);
+        chartsRow.setPreferredSize(new Dimension(800, 200));
 
-        JLabel attTitle = new JLabel("Plants Needing Immediate Attention (Prioritized)");
-        attTitle.setFont(new Font("SansSerif", Font.BOLD, 14));
+        RoundedPanel donutCard = new RoundedPanel(14, CARD_BG);
+        donutCard.setLayout(new BorderLayout(0, 4));
+        donutCard.setBorder(new EmptyBorder(10, 14, 10, 14));
+        JLabel donutTitle = new JLabel("Garden Health & Care Ratio (Click Slice to Filter)");
+        donutTitle.setFont(new Font("SansSerif", Font.BOLD, 13));
+        donutTitle.setForeground(TEXT_DARK);
+        donutChartPanel = new HealthDonutChartPanel(filterName -> {
+            if (statusFilterBox != null) {
+                statusFilterBox.setSelectedItem(filterName);
+                refreshAllScreens();
+            }
+        });
+        donutCard.add(donutTitle, BorderLayout.NORTH);
+        donutCard.add(donutChartPanel, BorderLayout.CENTER);
+
+        RoundedPanel barCard = new RoundedPanel(14, CARD_BG);
+        barCard.setLayout(new BorderLayout(0, 4));
+        barCard.setBorder(new EmptyBorder(10, 14, 10, 14));
+        JLabel barTitle = new JLabel("Health, Soil & Moisture Comparison (Click Bar to Select Plant)");
+        barTitle.setFont(new Font("SansSerif", Font.BOLD, 13));
+        barTitle.setForeground(TEXT_DARK);
+        barChartPanel = new MetricsBarChartPanel(plant -> {
+            selectPlantForAi(plant);
+            showSuccessFeedback("Selected " + plant.getName() + " from chart.");
+        });
+        barCard.add(barTitle, BorderLayout.NORTH);
+        barCard.add(barChartPanel, BorderLayout.CENTER);
+
+        chartsRow.add(donutCard);
+        chartsRow.add(barCard);
+
+        RoundedPanel attentionCard = new RoundedPanel(14, CARD_BG);
+        attentionCard.setLayout(new BorderLayout(0, 6));
+        attentionCard.setBorder(new EmptyBorder(10, 14, 10, 14));
+        JLabel attTitle = new JLabel("Plants Needing Immediate Attention");
+        attTitle.setFont(new Font("SansSerif", Font.BOLD, 13));
         attTitle.setForeground(TEXT_DARK);
         attentionCard.add(attTitle, BorderLayout.NORTH);
 
@@ -334,52 +535,52 @@ public class PlantCareGUI extends JFrame {
         attentionListPanel.setLayout(new BoxLayout(attentionListPanel, BoxLayout.Y_AXIS));
         JScrollPane attScroll = new JScrollPane(attentionListPanel);
         attScroll.setBorder(null);
-        attScroll.setPreferredSize(new Dimension(600, 130));
+        attScroll.setPreferredSize(new Dimension(600, 90));
         attentionCard.add(attScroll, BorderLayout.CENTER);
 
-        RoundedPanel logCard = new RoundedPanel(18, CARD_BG);
+        RoundedPanel logCard = new RoundedPanel(14, CARD_BG);
         logCard.setLayout(new BorderLayout(0, 6));
-        logCard.setBorder(new EmptyBorder(12, 16, 12, 16));
-
-        JLabel logTitle = new JLabel("Live Automation & Exception Audit Feed");
-        logTitle.setFont(new Font("SansSerif", Font.BOLD, 14));
+        logCard.setBorder(new EmptyBorder(10, 14, 10, 14));
+        JLabel logTitle = new JLabel("Live Automation & Audit Feed");
+        logTitle.setFont(new Font("SansSerif", Font.BOLD, 13));
         logTitle.setForeground(TEXT_DARK);
         logCard.add(logTitle, BorderLayout.NORTH);
 
-        activityLog = new JTextArea(5, 40);
+        activityLog = new JTextArea(4, 40);
         activityLog.setEditable(false);
         activityLog.setFont(new Font("Monospaced", Font.PLAIN, 12));
-        activityLog.setBackground(new Color(248, 250, 249));
+        activityLog.setBackground(new Color(246, 250, 248));
         activityLog.setBorder(new EmptyBorder(6, 10, 6, 10));
         logCard.add(new JScrollPane(activityLog), BorderLayout.CENTER);
 
-        JPanel midSplit = new JPanel(new GridLayout(2, 1, 0, 12));
-        midSplit.setOpaque(false);
-        midSplit.add(attentionCard);
-        midSplit.add(logCard);
+        JPanel lowerSplit = new JPanel(new GridLayout(2, 1, 0, 10));
+        lowerSplit.setOpaque(false);
+        lowerSplit.add(attentionCard);
+        lowerSplit.add(logCard);
 
-        JPanel centerBox = new JPanel(new BorderLayout(0, 12));
+        JPanel midStack = new JPanel(new BorderLayout(0, 10));
+        midStack.setOpaque(false);
+        midStack.add(chartsRow, BorderLayout.NORTH);
+        midStack.add(lowerSplit, BorderLayout.CENTER);
+
+        JPanel centerBox = new JPanel(new BorderLayout(0, 10));
         centerBox.setOpaque(false);
         centerBox.add(statsGrid, BorderLayout.NORTH);
-        centerBox.add(midSplit, BorderLayout.CENTER);
+        centerBox.add(midStack, BorderLayout.CENTER);
 
-        JPanel btnBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        JPanel btnBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         btnBar.setOpaque(false);
-
         PillButton automateWaterBtn = new PillButton("Run Auto-Water on Due Plants",
-                new VectorGlyphIcon("DROP", 15, Color.WHITE), PRIMARY_GREEN, PRIMARY_GREEN.darker(), 22);
+                new VectorGlyphIcon("DROP", 15, Color.WHITE), PRIMARY_GREEN, PRIMARY_GREEN.darker(), 14);
         automateWaterBtn.addActionListener(e -> {
             List<String> watered = controller.automateDueWatering(user, warmWeather);
             refreshAllScreens();
-            if (watered.isEmpty()) {
-                showSuccessFeedback("No eligible due plants needed automated watering right now.");
-            } else {
-                showSuccessFeedback("Automated watering completed for: " + String.join(", ", watered));
-            }
+            showSuccessFeedback(watered.isEmpty()
+                    ? "No eligible due plants needed automated watering right now."
+                    : "Automated watering completed for: " + String.join(", ", watered));
         });
-
         PillButton weatherToggle = new PillButton("Warm Weather Rule: OFF",
-                new VectorGlyphIcon("AI", 15, Color.WHITE), TEAL_ACCENT, TEAL_ACCENT.darker(), 22);
+                new VectorGlyphIcon("AI", 15, Color.WHITE), TEAL_ACCENT, TEAL_ACCENT.darker(), 14);
         weatherToggle.addActionListener(e -> {
             warmWeather = !warmWeather;
             weatherToggle.setText("Warm Weather Rule: " + (warmWeather ? "ON (+35 mL)" : "OFF"));
@@ -388,7 +589,6 @@ public class PlantCareGUI extends JFrame {
             refreshAllScreens();
             showSuccessFeedback("Warm Weather Rule switched " + (warmWeather ? "ON" : "OFF") + ".");
         });
-
         btnBar.add(automateWaterBtn);
         btnBar.add(weatherToggle);
         centerBox.add(btnBar, BorderLayout.SOUTH);
@@ -397,10 +597,144 @@ public class PlantCareGUI extends JFrame {
         return panel;
     }
 
+    private JPanel buildAiStudioScreen() {
+        JPanel panel = createScreenWrapper(
+                "AI Care Studio & Species Survival Analyzer",
+                "Select any plant to inspect live care suggestions, drought limits, and send custom prompts."
+        );
+
+        RoundedPanel controlCard = new RoundedPanel(14, CARD_BG);
+        controlCard.setLayout(new BorderLayout(10, 8));
+        controlCard.setBorder(new EmptyBorder(14, 16, 14, 16));
+
+        JPanel topRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        topRow.setOpaque(false);
+
+        JLabel pickLbl = new JLabel("Choose Plant:");
+        pickLbl.setFont(new Font("SansSerif", Font.BOLD, 13));
+        pickLbl.setForeground(TEXT_DARK);
+
+        aiPlantSelector = createPillCombo(new String[]{}, 230);
+        aiPlantSelector.addActionListener(e -> {
+            Plant p = getSelectedPlantFromComboOrActive();
+            if (p != null) {
+                selectPlantForAi(p);
+                populateInstantSuggestionPreview(p);
+            }
+        });
+
+        PillButton fullPlanBtn = new PillButton("Ask Assistant for Full Plan",
+                new VectorGlyphIcon("AI", 14, Color.WHITE), TEAL_ACCENT, TEAL_ACCENT.darker(), 14);
+        fullPlanBtn.addActionListener(e -> {
+            Plant p = getSelectedPlantFromComboOrActive();
+            if (p != null && floatingBotWidget != null) {
+                selectPlantForAi(p);
+                floatingBotWidget.askQuestionDirectly(
+                        "Give care rules: soil, fertilizer & exact amount, weather/watering, and drought survival days.");
+            }
+        });
+
+        PillButton applyPresetBtn = new PillButton("Apply Species Drought Limit",
+                new VectorGlyphIcon("CHECK_CIRCLE", 14, Color.WHITE), PRIMARY_GREEN, PRIMARY_GREEN.darker(), 14);
+        applyPresetBtn.addActionListener(e -> {
+            Plant p = getSelectedPlantFromComboOrActive();
+            if (p != null) {
+                int recommended = defaultSpeciesDeathDays(p.getSpecies());
+                p.setSuggestedDeathDays(recommended);
+                controller.refreshAll(user, warmWeather);
+                refreshAllScreens();
+                populateInstantSuggestionPreview(p);
+                showSuccessFeedback("Set " + p.getName() + " drought limit to " + recommended + " days.");
+            }
+        });
+
+        topRow.add(pickLbl);
+        topRow.add(aiPlantSelector);
+        topRow.add(fullPlanBtn);
+        topRow.add(applyPresetBtn);
+
+        aiStudioSummaryLbl = new JLabel("Select a plant to view telemetry.");
+        aiStudioSummaryLbl.setFont(new Font("SansSerif", Font.BOLD, 12));
+        aiStudioSummaryLbl.setForeground(PRIMARY_GREEN);
+
+        controlCard.add(topRow, BorderLayout.NORTH);
+        controlCard.add(aiStudioSummaryLbl, BorderLayout.SOUTH);
+
+        RoundedPanel reportCard = new RoundedPanel(14, CARD_BG);
+        reportCard.setLayout(new BorderLayout(0, 8));
+        reportCard.setBorder(new EmptyBorder(14, 16, 14, 16));
+
+        JLabel reportLbl = new JLabel("Tailored Plant Suggestion & Care Breakdown");
+        reportLbl.setFont(new Font("SansSerif", Font.BOLD, 14));
+        reportLbl.setForeground(TEXT_DARK);
+
+        aiStudioReportArea = new JTextArea();
+        aiStudioReportArea.setEditable(false);
+        aiStudioReportArea.setLineWrap(true);
+        aiStudioReportArea.setWrapStyleWord(true);
+        aiStudioReportArea.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        aiStudioReportArea.setForeground(TEXT_DARK);
+        aiStudioReportArea.setBackground(new Color(246, 250, 248));
+        aiStudioReportArea.setBorder(new EmptyBorder(12, 14, 12, 14));
+
+        reportCard.add(reportLbl, BorderLayout.NORTH);
+        reportCard.add(new JScrollPane(aiStudioReportArea), BorderLayout.CENTER);
+
+        JPanel stack = new JPanel(new BorderLayout(0, 12));
+        stack.setOpaque(false);
+        stack.add(controlCard, BorderLayout.NORTH);
+        stack.add(reportCard, BorderLayout.CENTER);
+
+        panel.add(stack, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private void populateInstantSuggestionPreview(Plant p) {
+        if (aiStudioReportArea == null || p == null) return;
+        String suggestion = buildPlantSuggestionText(p);
+        aiStudioReportArea.setText(
+                "PLANT: " + p.getName() + " (" + p.getSpecies() + ")\n"
+                        + "CURRENT RULE: " + p.getAiAdvice() + "\n"
+                        + "DROUGHT SURVIVAL LIMIT: " + p.getDaysSinceWatered() + " neglected days / " + p.getSuggestedDeathDays() + " day limit\n"
+                        + "WATER DOSAGE: " + p.calculateWaterAmountMl() + " mL (Warm Weather Bonus: " + (warmWeather ? "+35 mL" : "OFF") + ")\n\n"
+                        + "ACTIONABLE SUGGESTION:\n• " + suggestion
+        );
+    }
+
+    private String buildPlantSuggestionText(Plant p) {
+        List<String> tips = new ArrayList<>();
+        if (p.isDead() || p.isWaterCutOff()) {
+            tips.add("Plant is marked dead with water cut off; replace or reset before watering.");
+        } else {
+            if (p.needsWater()) {
+                tips.add("Water now with " + p.calculateWaterAmountMl() + " mL (moisture is " + p.getSoilInfo().getMoistureLevel() + "%).");
+            } else {
+                tips.add("Hydration looks steady; next scheduled interval is every " + p.getDays() + " day(s).");
+            }
+            if (p.getSoilInfo().getQualityScore() < 50) {
+                tips.add("Soil quality is " + p.getSoilInfo().getQualityScore() + "%—enrich with compost or fresh mix.");
+            }
+            if (p.needsFertilizer()) {
+                tips.add("Fertilizer due: feed with " + p.getFertilizerInfo().getFertilizerType() + ".");
+            }
+            if (p.getSuggestedDeathDays() == CareConstants.MAX_NEGLECT_DAYS_DEAD
+                    && "Succulent".equalsIgnoreCase(p.getSpecies())) {
+                tips.add("Succulents tolerate longer dry spells than 14 days—consider setting drought limit to 28 days.");
+            }
+        }
+        return String.join("\n• ", tips);
+    }
+
+    private int defaultSpeciesDeathDays(String species) {
+        if ("Succulent".equalsIgnoreCase(species)) return 28;
+        if ("Herb".equalsIgnoreCase(species)) return 10;
+        return 14;
+    }
+
     private JPanel buildWaterScreen() {
         JPanel panel = createScreenWrapper(
                 "Watering Frequency & Hydration Cards",
-                "Filter by species, status, or immediate care—and water, adjust interval, or delete any plant."
+                "Click any plant card to focus it in the assistant, or use quick water, interval, and suggestion buttons."
         );
         waterCardsGrid = createCardsContainer();
         panel.add(wrapScroll(waterCardsGrid), BorderLayout.CENTER);
@@ -410,27 +744,57 @@ public class PlantCareGUI extends JFrame {
     private JPanel buildSoilScreen() {
         JPanel panel = createScreenWrapper(
                 "Soil Quality & Moisture Telemetry",
-                "Visual bars track soil fertility and moisture levels with one-click enrichment and sensor updates."
+                "Comparative bar chart of soil quality and moisture across plants, paired with live enrichment controls."
         );
+        RoundedPanel chartCard = new RoundedPanel(14, CARD_BG);
+        chartCard.setLayout(new BorderLayout(0, 4));
+        chartCard.setBorder(new EmptyBorder(10, 14, 10, 14));
+        chartCard.setPreferredSize(new Dimension(800, 165));
+        JLabel cTitle = new JLabel("Soil Quality (Green) vs. Moisture Level (Teal) Chart");
+        cTitle.setFont(new Font("SansSerif", Font.BOLD, 13));
+        cTitle.setForeground(TEXT_DARK);
+        soilChartPanel = new SoilTelemetryChartPanel();
+        chartCard.add(cTitle, BorderLayout.NORTH);
+        chartCard.add(soilChartPanel, BorderLayout.CENTER);
+
         soilCardsGrid = createCardsContainer();
-        panel.add(wrapScroll(soilCardsGrid), BorderLayout.CENTER);
+        JPanel body = new JPanel(new BorderLayout(0, 12));
+        body.setOpaque(false);
+        body.add(chartCard, BorderLayout.NORTH);
+        body.add(wrapScroll(soilCardsGrid), BorderLayout.CENTER);
+        panel.add(body, BorderLayout.CENTER);
         return panel;
     }
 
     private JPanel buildFertilizerScreen() {
         JPanel panel = createScreenWrapper(
                 "Fertilization Reserves & Feeding Schedule",
-                "Monitor nutrient levels and apply Balanced NPK or Organic Compost directly per plant."
+                "Visual nutrient reserve chart and one-click NPK / Organic Compost feeding actions per plant."
         );
+        RoundedPanel chartCard = new RoundedPanel(14, CARD_BG);
+        chartCard.setLayout(new BorderLayout(0, 4));
+        chartCard.setBorder(new EmptyBorder(10, 14, 10, 14));
+        chartCard.setPreferredSize(new Dimension(800, 165));
+        JLabel cTitle = new JLabel("Nutrient Reserve Levels (%) Across Garden");
+        cTitle.setFont(new Font("SansSerif", Font.BOLD, 13));
+        cTitle.setForeground(TEXT_DARK);
+        fertChartPanel = new FertilizerReserveChartPanel();
+        chartCard.add(cTitle, BorderLayout.NORTH);
+        chartCard.add(fertChartPanel, BorderLayout.CENTER);
+
         fertCardsGrid = createCardsContainer();
-        panel.add(wrapScroll(fertCardsGrid), BorderLayout.CENTER);
+        JPanel body = new JPanel(new BorderLayout(0, 12));
+        body.setOpaque(false);
+        body.add(chartCard, BorderLayout.NORTH);
+        body.add(wrapScroll(fertCardsGrid), BorderLayout.CENTER);
+        panel.add(body, BorderLayout.CENTER);
         return panel;
     }
 
     private JPanel buildDeadPlantScreen() {
         JPanel panel = createScreenWrapper(
                 "Dead Plant Detection & Automated Valve Cut-Off",
-                "Automatically isolates dead plants, shuts off water supply, and verifies DeadPlantException safety."
+                "Tracks per-plant drought death thresholds, isolates dead plants, and shuts off water supply."
         );
         deadCardsGrid = createCardsContainer();
         panel.add(wrapScroll(deadCardsGrid), BorderLayout.CENTER);
@@ -439,22 +803,28 @@ public class PlantCareGUI extends JFrame {
 
     private JPanel buildAiScreen() {
         JPanel panel = createScreenWrapper(
-                "Local Smart Care Rules & Recommendations",
-                "Rule-based offline care guidance for every plant—never truncated."
+                "Smart Care Rules & Per-Plant Suggestions",
+                "Click any plant card to inspect tailored suggestions or open the assistant with that plant selected."
         );
         aiCardsGrid = createCardsContainer();
         panel.add(wrapScroll(aiCardsGrid), BorderLayout.CENTER);
-
-        JPanel footer = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        JPanel footer = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         footer.setOpaque(false);
         PillButton runRulesBtn = new PillButton("Re-Evaluate All Care Rules",
-                new VectorGlyphIcon("AI", 15, Color.WHITE), PURPLE_AI, PURPLE_AI.darker(), 22);
+                new VectorGlyphIcon("AI", 15, Color.WHITE), TEAL_ACCENT, TEAL_ACCENT.darker(), 14);
         runRulesBtn.addActionListener(e -> {
             controller.refreshAll(user, warmWeather);
             refreshAllScreens();
             showSuccessFeedback("Updated care rules for all " + user.getPlans().size() + " plants.");
         });
+        PillButton openStudioBtn = new PillButton("Open AI Care Studio",
+                new VectorGlyphIcon("LEAF", 15, Color.WHITE), PRIMARY_GREEN, PRIMARY_GREEN.darker(), 14);
+        openStudioBtn.addActionListener(e -> {
+            cardLayout.show(contentPanel, "AI_STUDIO");
+            syncAiStudioPlant();
+        });
         footer.add(runRulesBtn);
+        footer.add(openStudioBtn);
         panel.add(footer, BorderLayout.SOUTH);
         return panel;
     }
@@ -464,12 +834,10 @@ public class PlantCareGUI extends JFrame {
                 "Register New Plant & Owner Care Notes",
                 "Add new Flower, Succulent, or Herb species or remove existing plants from persistent storage."
         );
-
         JPanel split = new JPanel(new GridLayout(1, 2, 18, 0));
         split.setOpaque(false);
 
-        // ================= GRAPHICAL PLANT REGISTRATION CARD =================
-        RoundedPanel formCard = new RoundedPanel(18, CARD_BG);
+        RoundedPanel formCard = new RoundedPanel(14, CARD_BG);
         formCard.setLayout(new BorderLayout(0, 12));
         formCard.setBorder(new EmptyBorder(18, 22, 18, 22));
 
@@ -502,20 +870,16 @@ public class PlantCareGUI extends JFrame {
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
         JTextField nameField = styleTextField(new JTextField(16));
-        nameField.setToolTipText("e.g., Peace Lily, Aloe Vera, Sweet Basil");
+        JComboBox<String> speciesBox = createPillCombo(new String[]{"Flower", "Succulent", "Herb"}, 200);
 
-        JComboBox<String> speciesBox = createStyledCombo(new String[]{"Flower", "Succulent", "Herb"}, 200);
-
-        // Quick graphical species selector chips synced with speciesBox
         JPanel speciesChips = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         speciesChips.setOpaque(false);
         PillButton flowerChip = new PillButton("Flower", new VectorGlyphIcon("FLOWER", 13, Color.WHITE),
-                new Color(198, 92, 128), new Color(172, 72, 106), 14);
+                new Color(186, 86, 118), new Color(160, 68, 98), 14);
         PillButton succChip = new PillButton("Succulent", new VectorGlyphIcon("SUCCULENT", 13, Color.WHITE),
                 PRIMARY_GREEN, PRIMARY_GREEN.darker(), 14);
         PillButton herbChip = new PillButton("Herb", new VectorGlyphIcon("HERB", 13, Color.WHITE),
                 TEAL_ACCENT, TEAL_ACCENT.darker(), 14);
-
         flowerChip.addActionListener(e -> speciesBox.setSelectedItem("Flower"));
         succChip.addActionListener(e -> speciesBox.setSelectedItem("Succulent"));
         herbChip.addActionListener(e -> speciesBox.setSelectedItem("Herb"));
@@ -524,7 +888,7 @@ public class PlantCareGUI extends JFrame {
         speciesChips.add(herbChip);
 
         JTextField freqField = styleTextField(new JTextField("3", 16));
-        JTextField dateField = styleTextField(new JTextField("05-Dec-2026", 16));
+        JTextField dateField = styleTextField(new JTextField("10-Dec-2026", 16));
         JTextField timeField = styleTextField(new JTextField("09:00 AM", 16));
 
         addFormRow(formGrid, gbc, 0, "Plant Name:", nameField);
@@ -533,11 +897,10 @@ public class PlantCareGUI extends JFrame {
         addFormRow(formGrid, gbc, 3, "Water Every (Days):", freqField);
         addFormRow(formGrid, gbc, 4, "Reminder Date:", dateField);
         addFormRow(formGrid, gbc, 5, "Reminder Time:", timeField);
-
         formCard.add(formGrid, BorderLayout.CENTER);
 
         PillButton addPlantBtn = new PillButton("Add Plant to Garden",
-                new VectorGlyphIcon("PLUS", 15, Color.WHITE), PRIMARY_GREEN, PRIMARY_GREEN.darker(), 20);
+                new VectorGlyphIcon("PLUS", 15, Color.WHITE), PRIMARY_GREEN, PRIMARY_GREEN.darker(), 14);
         addPlantBtn.setPreferredSize(new Dimension(200, 38));
         addPlantBtn.addActionListener(e -> {
             try {
@@ -548,7 +911,6 @@ public class PlantCareGUI extends JFrame {
                 }
                 int days = Integer.parseInt(freqField.getText().trim());
                 String type = (String) speciesBox.getSelectedItem();
-
                 Plant newPlant;
                 if ("Succulent".equals(type)) {
                     newPlant = new Succulent(pName, days);
@@ -557,9 +919,10 @@ public class PlantCareGUI extends JFrame {
                 } else {
                     newPlant = new Flower(pName, days);
                 }
-
+                newPlant.setSuggestedDeathDays(defaultSpeciesDeathDays(type));
                 Plan newPlan = new Plan(newPlant, new Reminder(dateField.getText().trim(), timeField.getText().trim()));
                 user.addPlan(newPlan);
+                selectedPlantForAi = newPlant;
                 controller.refreshAll(user, warmWeather);
                 refreshAllScreens();
                 nameField.setText("");
@@ -574,11 +937,9 @@ public class PlantCareGUI extends JFrame {
         formFooter.add(addPlantBtn, BorderLayout.CENTER);
         formCard.add(formFooter, BorderLayout.SOUTH);
 
-        // ================= NOTES CARD =================
-        RoundedPanel noteCard = new RoundedPanel(18, CARD_BG);
+        RoundedPanel noteCard = new RoundedPanel(14, CARD_BG);
         noteCard.setLayout(new BorderLayout(10, 10));
         noteCard.setBorder(new EmptyBorder(18, 22, 18, 22));
-
         JLabel noteHeader = new JLabel("Owner Care Notes (Persistent)");
         noteHeader.setFont(new Font("SansSerif", Font.BOLD, 16));
         noteHeader.setForeground(TEXT_DARK);
@@ -598,7 +959,7 @@ public class PlantCareGUI extends JFrame {
         noteInputRow.setOpaque(false);
         JTextField noteInput = styleTextField(new JTextField());
         PillButton addNoteBtn = new PillButton("Save Note",
-                new VectorGlyphIcon("CHECK_CIRCLE", 14, Color.WHITE), TEAL_ACCENT, TEAL_ACCENT.darker(), 18);
+                new VectorGlyphIcon("CHECK_CIRCLE", 14, Color.WHITE), TEAL_ACCENT, TEAL_ACCENT.darker(), 14);
         addNoteBtn.addActionListener(e -> {
             if (!noteInput.getText().trim().isEmpty()) {
                 String txt = noteInput.getText().trim();
@@ -621,6 +982,9 @@ public class PlantCareGUI extends JFrame {
     }
 
     private void refreshAllScreens() {
+        if (selectedPlantForAi == null && !user.getPlans().isEmpty()) {
+            selectedPlantForAi = user.getPlans().get(0).getPlant();
+        }
         waterCardsGrid.removeAll();
         soilCardsGrid.removeAll();
         fertCardsGrid.removeAll();
@@ -643,12 +1007,10 @@ public class PlantCareGUI extends JFrame {
             if (p.needsWater()) dueWater++;
             if (p.needsFertilizer()) dueFert++;
             if (aiHelper.needsImmediateAttention(p)) attentionCount++;
-
             if (matchesFilter(plan)) {
                 filteredPlans.add(plan);
             }
         }
-
         filteredPlans.sort((a, b) -> Integer.compare(aiHelper.getUrgencyScore(b.getPlant()), aiHelper.getUrgencyScore(a.getPlant())));
 
         for (Plan plan : filteredPlans) {
@@ -658,7 +1020,6 @@ public class PlantCareGUI extends JFrame {
             fertCardsGrid.add(createFertilizerPlantCard(plan));
             deadCardsGrid.add(createDeadPlantCard(plan));
             aiCardsGrid.add(createAiPlantCard(plan));
-
             if (attentionListPanel != null && aiHelper.needsImmediateAttention(p)) {
                 attentionListPanel.add(createAttentionRow(plan));
                 attentionListPanel.add(Box.createVerticalStrut(6));
@@ -678,31 +1039,71 @@ public class PlantCareGUI extends JFrame {
         dueFertValLbl.setText(String.valueOf(dueFert));
         deadValLbl.setText(String.valueOf(deadCount));
 
+        if (donutChartPanel != null) {
+            int healthy = Math.max(0, total - dueWater - deadCount);
+            donutChartPanel.setCounts(healthy, dueWater, dueFert, deadCount);
+        }
+        if (barChartPanel != null) {
+            barChartPanel.setPlans(user.getPlans());
+        }
+        if (soilChartPanel != null) {
+            soilChartPanel.setPlans(user.getPlans());
+        }
+        if (fertChartPanel != null) {
+            fertChartPanel.setPlans(user.getPlans());
+        }
+        syncAiStudioPlant();
+        if (selectedPlantForAi != null) {
+            populateInstantSuggestionPreview(selectedPlantForAi);
+        }
+        if (floatingBotWidget != null) {
+            floatingBotWidget.refreshForSelectedPlant();
+        }
         revalidate();
         repaint();
+    }
+
+    private void attachCardClickSelection(JComponent card, Plant plant) {
+        card.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                selectPlantForAi(plant);
+                showSuccessFeedback("Selected " + plant.getName() + " for care suggestions & assistant.");
+            }
+        });
     }
 
     private JPanel createAttentionRow(Plan plan) {
         Plant p = plan.getPlant();
         JPanel row = new JPanel(new BorderLayout(10, 0));
-        row.setBackground(new Color(255, 249, 236));
+        row.setBackground(new Color(255, 248, 232));
         row.setBorder(new EmptyBorder(6, 10, 6, 10));
         row.setMaximumSize(new Dimension(2000, 36));
-
         List<String> reasons = new ArrayList<>();
         if (p.needsWater()) reasons.add("Needs Water (" + p.calculateWaterAmountMl() + " mL)");
         if (p.needsFertilizer()) reasons.add("Needs " + p.getFertilizerInfo().getFertilizerType());
         if (p.getSoilInfo().getQualityScore() < 45) reasons.add("Low Soil (" + p.getSoilInfo().getQualityScore() + "%)");
         if (p.getHealthScore() < 60) reasons.add("Health " + p.getHealthScore() + "%");
-
         JLabel txt = new JLabel("• " + p.getName() + " [" + p.getSpecies() + "] — " + String.join(" • ", reasons));
         txt.setFont(new Font("SansSerif", Font.BOLD, 12));
         txt.setForeground(TEXT_DARK);
         row.add(txt, BorderLayout.CENTER);
 
+        JPanel rightActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        rightActions.setOpaque(false);
+        PillButton tipBtn = new PillButton("Tip", new VectorGlyphIcon("AI", 12, Color.WHITE),
+                TEAL_ACCENT, TEAL_ACCENT.darker(), 12);
+        tipBtn.addActionListener(e -> {
+            selectPlantForAi(p);
+            if (floatingBotWidget != null) {
+                floatingBotWidget.askQuestionDirectly("Give a quick care tip for " + p.getName() + ".");
+            }
+        });
+        rightActions.add(tipBtn);
+
         if (p.needsWater()) {
             PillButton quickWater = new PillButton("Water Now", new VectorGlyphIcon("DROP", 12, Color.WHITE),
-                    PRIMARY_GREEN, PRIMARY_GREEN.darker(), 14);
+                    PRIMARY_GREEN, PRIMARY_GREEN.darker(), 12);
             quickWater.addActionListener(e -> {
                 try {
                     String msg = controller.waterSelectedPlan(plan);
@@ -713,17 +1114,19 @@ public class PlantCareGUI extends JFrame {
                     showErrorFeedback(ex.getMessage());
                 }
             });
-            row.add(quickWater, BorderLayout.EAST);
+            rightActions.add(quickWater);
         }
+        row.add(rightActions, BorderLayout.EAST);
         return row;
     }
 
     private JPanel createWaterPlantCard(Plan plan) {
         Plant p = plan.getPlant();
         Reminder r = plan.getReminder();
-        RoundedPanel card = new RoundedPanel(18, CARD_BG);
-        card.setLayout(new BorderLayout(10, 10));
+        RoundedPanel card = new RoundedPanel(14, CARD_BG);
+        card.setLayout(new BorderLayout(8, 8));
         card.setBorder(new EmptyBorder(14, 16, 14, 16));
+        attachCardClickSelection(card, p);
 
         Color badgeColor = p.isWaterCutOff() ? DANGER_RED : (p.needsWater() ? AMBER_ACCENT : PRIMARY_GREEN);
         String badgeText = p.isWaterCutOff() ? "CUT OFF" : (p.needsWater() ? "WATER DUE" : "HYDRATED");
@@ -735,13 +1138,14 @@ public class PlantCareGUI extends JFrame {
         info.add(makeInfoLine("Frequency: Every " + p.getDays() + " day(s)  |  Elapsed: " + p.getDaysSinceWatered() + "d"));
         info.add(Box.createVerticalStrut(4));
         info.add(makeInfoLine("Dosage: " + p.calculateWaterAmountMl() + " mL  |  Next: " + r.getDate() + " at " + r.getTime()));
+        info.add(Box.createVerticalStrut(6));
+        info.add(createLabeledBar("Moisture: " + p.getSoilInfo().getMoistureLevel() + "%", p.getSoilInfo().getMoistureLevel(), TEAL_ACCENT));
         card.add(info, BorderLayout.CENTER);
 
-        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
         btnRow.setOpaque(false);
-
         PillButton waterBtn = new PillButton("Water", new VectorGlyphIcon("DROP", 14, Color.WHITE),
-                PRIMARY_GREEN, PRIMARY_GREEN.darker(), 18);
+                PRIMARY_GREEN, PRIMARY_GREEN.darker(), 12);
         waterBtn.addActionListener(e -> {
             try {
                 String msg = controller.waterSelectedPlan(plan);
@@ -754,9 +1158,8 @@ public class PlantCareGUI extends JFrame {
                 showErrorFeedback(ex.getMessage());
             }
         });
-
         PillButton editBtn = new PillButton("Interval", new VectorGlyphIcon("CLOCK", 14, Color.WHITE),
-                TEAL_ACCENT, TEAL_ACCENT.darker(), 18);
+                TEAL_ACCENT, TEAL_ACCENT.darker(), 12);
         editBtn.addActionListener(e -> {
             String input = JOptionPane.showInputDialog(this, "New watering frequency (days) for " + p.getName() + ":", p.getDays());
             if (input != null) {
@@ -770,9 +1173,17 @@ public class PlantCareGUI extends JFrame {
                 }
             }
         });
-
+        PillButton askBtn = new PillButton("Ask AI", new VectorGlyphIcon("AI", 14, Color.WHITE),
+                SAGE_ACCENT, SAGE_ACCENT.darker(), 12);
+        askBtn.addActionListener(e -> {
+            selectPlantForAi(p);
+            if (floatingBotWidget != null) {
+                floatingBotWidget.askQuestionDirectly("Give care rules for " + p.getName() + ".");
+            }
+        });
         btnRow.add(waterBtn);
         btnRow.add(editBtn);
+        btnRow.add(askBtn);
         btnRow.add(createDeleteButton(plan));
         card.add(btnRow, BorderLayout.SOUTH);
         return card;
@@ -781,9 +1192,10 @@ public class PlantCareGUI extends JFrame {
     private JPanel createSoilPlantCard(Plan plan) {
         Plant p = plan.getPlant();
         SoilInfo s = p.getSoilInfo();
-        RoundedPanel card = new RoundedPanel(18, CARD_BG);
-        card.setLayout(new BorderLayout(10, 10));
+        RoundedPanel card = new RoundedPanel(14, CARD_BG);
+        card.setLayout(new BorderLayout(8, 8));
         card.setBorder(new EmptyBorder(14, 16, 14, 16));
+        attachCardClickSelection(card, p);
 
         Color qColor = s.getQualityScore() >= 70 ? PRIMARY_GREEN : (s.getQualityScore() >= 40 ? AMBER_ACCENT : DANGER_RED);
         card.add(buildCardHeader(p, s.getSoilType() + " Soil", qColor), BorderLayout.NORTH);
@@ -796,20 +1208,18 @@ public class PlantCareGUI extends JFrame {
         bars.add(createLabeledBar("Moisture Level: " + s.getMoistureLevel() + "%", s.getMoistureLevel(), TEAL_ACCENT));
         card.add(bars, BorderLayout.CENTER);
 
-        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
         btnRow.setOpaque(false);
-
         PillButton enrichBtn = new PillButton("Enrich +15%", new VectorGlyphIcon("SOIL", 14, Color.WHITE),
-                PRIMARY_GREEN, PRIMARY_GREEN.darker(), 18);
+                PRIMARY_GREEN, PRIMARY_GREEN.darker(), 12);
         enrichBtn.addActionListener(e -> {
             s.setQualityScore(Math.min(100, s.getQualityScore() + 15));
             controller.refreshAll(user, warmWeather);
             refreshAllScreens();
             showSuccessFeedback("Enriched " + p.getName() + " soil quality to " + s.getQualityScore() + "%.");
         });
-
         PillButton moistBtn = new PillButton("Moisture", new VectorGlyphIcon("DROP", 14, Color.WHITE),
-                TEAL_ACCENT, TEAL_ACCENT.darker(), 18);
+                TEAL_ACCENT, TEAL_ACCENT.darker(), 12);
         moistBtn.addActionListener(e -> {
             String val = JOptionPane.showInputDialog(this, "Enter soil moisture (0-100) for " + p.getName() + ":", s.getMoistureLevel());
             if (val != null) {
@@ -823,7 +1233,6 @@ public class PlantCareGUI extends JFrame {
                 }
             }
         });
-
         btnRow.add(enrichBtn);
         btnRow.add(moistBtn);
         btnRow.add(createDeleteButton(plan));
@@ -834,9 +1243,10 @@ public class PlantCareGUI extends JFrame {
     private JPanel createFertilizerPlantCard(Plan plan) {
         Plant p = plan.getPlant();
         FertilizerInfo f = p.getFertilizerInfo();
-        RoundedPanel card = new RoundedPanel(18, CARD_BG);
-        card.setLayout(new BorderLayout(10, 10));
+        RoundedPanel card = new RoundedPanel(14, CARD_BG);
+        card.setLayout(new BorderLayout(8, 8));
         card.setBorder(new EmptyBorder(14, 16, 14, 16));
+        attachCardClickSelection(card, p);
 
         Color fColor = p.isDead() ? DANGER_RED : (p.needsFertilizer() ? AMBER_ACCENT : PRIMARY_GREEN);
         String fTag = p.isDead() ? "INACTIVE" : (p.needsFertilizer() ? "FEED DUE" : "OPTIMAL");
@@ -850,11 +1260,10 @@ public class PlantCareGUI extends JFrame {
         body.add(createLabeledBar("Nutrient Reserve: " + f.getLevelPercent() + "%", f.getLevelPercent(), fColor));
         card.add(body, BorderLayout.CENTER);
 
-        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
         btnRow.setOpaque(false);
-
         PillButton npkBtn = new PillButton("+30g NPK", new VectorGlyphIcon("FERT", 14, Color.WHITE),
-                PRIMARY_GREEN, PRIMARY_GREEN.darker(), 18);
+                PRIMARY_GREEN, PRIMARY_GREEN.darker(), 12);
         npkBtn.addActionListener(e -> {
             String msg = controller.fertilizeSelectedPlan(plan, "Balanced NPK", 30);
             controller.refreshAll(user, warmWeather);
@@ -862,9 +1271,8 @@ public class PlantCareGUI extends JFrame {
             if (p.isDead()) showErrorFeedback(msg);
             else showSuccessFeedback(msg);
         });
-
         PillButton compBtn = new PillButton("+40g Compost", new VectorGlyphIcon("LEAF", 14, Color.WHITE),
-                new Color(115, 92, 52), new Color(90, 72, 40), 18);
+                new Color(115, 92, 52), new Color(90, 72, 40), 12);
         compBtn.addActionListener(e -> {
             String msg = controller.fertilizeSelectedPlan(plan, "Organic Compost", 40);
             controller.refreshAll(user, warmWeather);
@@ -872,7 +1280,6 @@ public class PlantCareGUI extends JFrame {
             if (p.isDead()) showErrorFeedback(msg);
             else showSuccessFeedback(msg);
         });
-
         btnRow.add(npkBtn);
         btnRow.add(compBtn);
         btnRow.add(createDeleteButton(plan));
@@ -882,9 +1289,10 @@ public class PlantCareGUI extends JFrame {
 
     private JPanel createDeadPlantCard(Plan plan) {
         Plant p = plan.getPlant();
-        RoundedPanel card = new RoundedPanel(18, CARD_BG);
-        card.setLayout(new BorderLayout(10, 10));
+        RoundedPanel card = new RoundedPanel(14, CARD_BG);
+        card.setLayout(new BorderLayout(8, 8));
         card.setBorder(new EmptyBorder(14, 16, 14, 16));
+        attachCardClickSelection(card, p);
 
         Color stateColor = p.isDead() ? DANGER_RED : PRIMARY_GREEN;
         String valveTag = p.isWaterCutOff() ? "VALVE CUT OFF" : "VALVE OPEN";
@@ -893,16 +1301,15 @@ public class PlantCareGUI extends JFrame {
         JPanel body = new JPanel();
         body.setOpaque(false);
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-        body.add(makeInfoLine("Neglect Days: " + p.getDaysSinceWatered() + " / " + CareConstants.MAX_NEGLECT_DAYS_DEAD + " max days"));
+        body.add(makeInfoLine("Neglect Days: " + p.getDaysSinceWatered() + " / " + p.getSuggestedDeathDays() + " drought limit days"));
         body.add(Box.createVerticalStrut(6));
         body.add(createLabeledBar("Vitality Health: " + p.getHealthScore() + "%", p.getHealthScore(), stateColor));
         card.add(body, BorderLayout.CENTER);
 
-        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
         btnRow.setOpaque(false);
-
         PillButton cutBtn = new PillButton("Mark Dead & Cut Water", new VectorGlyphIcon("CUTOFF", 14, Color.WHITE),
-                DANGER_RED, DANGER_RED.darker(), 18);
+                DANGER_RED, DANGER_RED.darker(), 12);
         cutBtn.addActionListener(e -> {
             p.markDeadAndCutWater("Confirmed dead on inspection");
             plan.getReminder().setWaterCutOff(true);
@@ -910,9 +1317,8 @@ public class PlantCareGUI extends JFrame {
             refreshAllScreens();
             showErrorFeedback(p.getName() + " marked DEAD — water supply permanently cut off.");
         });
-
         PillButton testBtn = new PillButton("Test Exception", new VectorGlyphIcon("DROP", 14, Color.WHITE),
-                PURPLE_AI, PURPLE_AI.darker(), 18);
+                TEAL_ACCENT, TEAL_ACCENT.darker(), 12);
         testBtn.addActionListener(e -> {
             try {
                 String msg = controller.waterSelectedPlan(plan);
@@ -925,7 +1331,6 @@ public class PlantCareGUI extends JFrame {
                 showErrorFeedback("DeadPlantException caught: " + ex.getMessage());
             }
         });
-
         btnRow.add(cutBtn);
         btnRow.add(testBtn);
         btnRow.add(createDeleteButton(plan));
@@ -935,25 +1340,35 @@ public class PlantCareGUI extends JFrame {
 
     private JPanel createAiPlantCard(Plan plan) {
         Plant p = plan.getPlant();
-        RoundedPanel card = new RoundedPanel(18, CARD_BG);
-        card.setLayout(new BorderLayout(10, 10));
+        RoundedPanel card = new RoundedPanel(14, CARD_BG);
+        card.setLayout(new BorderLayout(8, 8));
         card.setBorder(new EmptyBorder(14, 16, 14, 16));
+        attachCardClickSelection(card, p);
 
         int aiMl = p.isDead() ? 0 : (p.calculateWaterAmountMl() + (warmWeather ? 35 : 0));
-        card.add(buildCardHeader(p, "Base: " + p.getBaseWaterMl() + " mL  →  Rule: " + aiMl + " mL", PURPLE_AI), BorderLayout.NORTH);
+        card.add(buildCardHeader(p, "Base: " + p.getBaseWaterMl() + " mL  →  Rule: " + aiMl + " mL", PRIMARY_GREEN), BorderLayout.NORTH);
 
-        JTextArea adviceBox = new JTextArea(p.getAiAdvice());
+        JTextArea adviceBox = new JTextArea(p.getAiAdvice() + "\n\nSuggestion:\n• " + buildPlantSuggestionText(p));
         adviceBox.setEditable(false);
         adviceBox.setLineWrap(true);
         adviceBox.setWrapStyleWord(true);
-        adviceBox.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        adviceBox.setFont(new Font("SansSerif", Font.PLAIN, 12));
         adviceBox.setForeground(TEXT_DARK);
-        adviceBox.setBackground(new Color(245, 243, 252));
+        adviceBox.setBackground(new Color(244, 249, 246));
         adviceBox.setBorder(new EmptyBorder(10, 12, 10, 12));
         card.add(adviceBox, BorderLayout.CENTER);
 
-        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 7, 0));
         btnRow.setOpaque(false);
+        PillButton askBotBtn = new PillButton("Ask Assistant", new VectorGlyphIcon("AI", 13, Color.WHITE),
+                TEAL_ACCENT, TEAL_ACCENT.darker(), 12);
+        askBotBtn.addActionListener(e -> {
+            selectPlantForAi(p);
+            if (floatingBotWidget != null) {
+                floatingBotWidget.askQuestionDirectly("Give soil, fertilizer, weather, and drought survival advice for " + p.getName() + ".");
+            }
+        });
+        btnRow.add(askBotBtn);
         btnRow.add(createDeleteButton(plan));
         card.add(btnRow, BorderLayout.SOUTH);
         return card;
@@ -962,26 +1377,21 @@ public class PlantCareGUI extends JFrame {
     private JPanel buildCardHeader(Plant p, String badgeText, Color badgeColor) {
         JPanel top = new JPanel(new BorderLayout(8, 0));
         top.setOpaque(false);
-
         String glyph = "Succulent".equalsIgnoreCase(p.getSpecies()) ? "SUCCULENT"
                 : ("Herb".equalsIgnoreCase(p.getSpecies()) ? "HERB" : "FLOWER");
-
         JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         left.setOpaque(false);
         left.add(new JLabel(new VectorGlyphIcon(glyph, 22, badgeColor)));
-
         JLabel nameLbl = new JLabel(p.getName() + "  (" + p.getSpecies() + ")");
         nameLbl.setFont(new Font("SansSerif", Font.BOLD, 15));
         nameLbl.setForeground(TEXT_DARK);
         left.add(nameLbl);
-
         JLabel badge = new JLabel(" " + badgeText + " ");
         badge.setOpaque(true);
         badge.setBackground(new Color(badgeColor.getRed(), badgeColor.getGreen(), badgeColor.getBlue(), 32));
         badge.setForeground(badgeColor.darker());
         badge.setFont(new Font("SansSerif", Font.BOLD, 11));
         badge.setBorder(new EmptyBorder(4, 8, 4, 8));
-
         top.add(left, BorderLayout.CENTER);
         top.add(badge, BorderLayout.EAST);
         return top;
@@ -989,7 +1399,7 @@ public class PlantCareGUI extends JFrame {
 
     private PillButton createDeleteButton(Plan plan) {
         PillButton delBtn = new PillButton("Delete", new VectorGlyphIcon("TRASH", 14, Color.WHITE),
-                new Color(145, 65, 65), DANGER_RED, 18);
+                new Color(145, 65, 65), DANGER_RED, 12);
         delBtn.addActionListener(e -> {
             String name = plan.getPlant().getName();
             controller.removePlan(user, plan);
@@ -1005,14 +1415,12 @@ public class PlantCareGUI extends JFrame {
         JLabel lbl = new JLabel(labelText);
         lbl.setFont(new Font("SansSerif", Font.PLAIN, 12));
         lbl.setForeground(TEXT_MUTED);
-
         JProgressBar bar = new JProgressBar(0, 100);
         bar.setValue(Math.max(0, Math.min(100, value)));
         bar.setForeground(barColor);
         bar.setBackground(new Color(230, 236, 233));
         bar.setBorderPainted(false);
         bar.setPreferredSize(new Dimension(200, 10));
-
         wrap.add(lbl, BorderLayout.NORTH);
         wrap.add(bar, BorderLayout.CENTER);
         return wrap;
@@ -1043,22 +1451,18 @@ public class PlantCareGUI extends JFrame {
     }
 
     private JPanel createScreenWrapper(String title, String subtitle) {
-        JPanel panel = new JPanel(new BorderLayout(0, 14));
+        JPanel panel = new JPanel(new BorderLayout(0, 12));
         panel.setBackground(MAIN_BG);
-        panel.setBorder(new EmptyBorder(18, 22, 18, 22));
-
+        panel.setBorder(new EmptyBorder(16, 20, 16, 20));
         JPanel header = new JPanel();
         header.setOpaque(false);
         header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
-
         JLabel titleLbl = new JLabel(title);
-        titleLbl.setFont(new Font("SansSerif", Font.BOLD, 21));
+        titleLbl.setFont(new Font("SansSerif", Font.BOLD, 20));
         titleLbl.setForeground(TEXT_DARK);
-
         JLabel subLbl = new JLabel(subtitle);
         subLbl.setFont(new Font("SansSerif", Font.PLAIN, 13));
         subLbl.setForeground(TEXT_MUTED);
-
         header.add(titleLbl);
         header.add(Box.createVerticalStrut(3));
         header.add(subLbl);
@@ -1067,10 +1471,9 @@ public class PlantCareGUI extends JFrame {
     }
 
     private JPanel createStatCard(String label, JLabel valueLbl, String glyphType, Color accent) {
-        RoundedPanel card = new RoundedPanel(18, CARD_BG);
+        RoundedPanel card = new RoundedPanel(14, CARD_BG);
         card.setLayout(new BorderLayout(8, 4));
-        card.setBorder(new EmptyBorder(12, 14, 12, 14));
-
+        card.setBorder(new EmptyBorder(11, 13, 11, 13));
         JPanel top = new JPanel(new BorderLayout());
         top.setOpaque(false);
         JLabel title = new JLabel(label);
@@ -1078,10 +1481,8 @@ public class PlantCareGUI extends JFrame {
         title.setForeground(TEXT_MUTED);
         top.add(title, BorderLayout.CENTER);
         top.add(new JLabel(new VectorGlyphIcon(glyphType, 18, accent)), BorderLayout.EAST);
-
-        valueLbl.setFont(new Font("SansSerif", Font.BOLD, 24));
+        valueLbl.setFont(new Font("SansSerif", Font.BOLD, 23));
         valueLbl.setForeground(accent);
-
         card.add(top, BorderLayout.NORTH);
         card.add(valueLbl, BorderLayout.CENTER);
         return card;
@@ -1093,7 +1494,6 @@ public class PlantCareGUI extends JFrame {
         lbl.setFont(new Font("SansSerif", Font.BOLD, 13));
         lbl.setForeground(TEXT_DARK);
         form.add(lbl, gbc);
-
         gbc.gridx = 1; gbc.weightx = 0.65;
         form.add(field, gbc);
     }
@@ -1131,7 +1531,7 @@ public class PlantCareGUI extends JFrame {
         for (PillButton b : navButtons) {
             if (b == active) {
                 b.setBaseColor(SIDEBAR_ACTIVE);
-                b.setBorderColor(new Color(145, 235, 192, 110));
+                b.setBorderColor(new Color(145, 235, 192, 130));
             } else {
                 b.setBaseColor(new Color(255, 255, 255, 14));
                 b.setBorderColor(null);
@@ -1140,9 +1540,9 @@ public class PlantCareGUI extends JFrame {
     }
 
     private void showSuccessFeedback(String message) {
-        toastBannerPanel.setBackground(new Color(218, 245, 230));
+        toastBannerPanel.setBackground(new Color(214, 246, 228));
         toastBannerLbl.setIcon(new VectorGlyphIcon("CHECK_CIRCLE", 18, PRIMARY_GREEN));
-        toastBannerLbl.setForeground(new Color(18, 88, 53));
+        toastBannerLbl.setForeground(new Color(16, 86, 52));
         toastBannerLbl.setText(message);
         log("✓ " + message);
         JOptionPane.showMessageDialog(this, message, "Operation Completed",
@@ -1150,7 +1550,7 @@ public class PlantCareGUI extends JFrame {
     }
 
     private void showErrorFeedback(String message) {
-        toastBannerPanel.setBackground(new Color(252, 228, 228));
+        toastBannerPanel.setBackground(new Color(252, 226, 226));
         toastBannerLbl.setIcon(new VectorGlyphIcon("CUTOFF", 18, DANGER_RED));
         toastBannerLbl.setForeground(new Color(145, 32, 32));
         toastBannerLbl.setText(message);
@@ -1165,7 +1565,299 @@ public class PlantCareGUI extends JFrame {
         }
     }
 
-    // Draws gradient BEFORE children so text and buttons stay crisp and visible
+    private static class HealthDonutChartPanel extends JPanel {
+        private int healthy, waterDue, fertDue, dead;
+        private final Consumer<String> onSliceClick;
+        private final String[] filterKeys = {"Healthy", "Water Due", "Fertilizer Due", "Cut Off / Dead"};
+
+        HealthDonutChartPanel(Consumer<String> onSliceClick) {
+            this.onSliceClick = onSliceClick;
+            setOpaque(false);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    int total = Math.max(1, healthy + waterDue + fertDue + dead);
+                    int[] vals = {healthy, waterDue, fertDue, dead};
+                    int size = Math.min(getHeight() - 16, 130);
+                    int x = 14;
+                    int y = (getHeight() - size) / 2;
+                    double cx = x + size / 2.0;
+                    double cy = y + size / 2.0;
+                    double dx = e.getX() - cx;
+                    double dy = e.getY() - cy;
+                    double dist = Math.hypot(dx, dy);
+                    if (dist >= size * 0.22 && dist <= size * 0.55) {
+                        double angle = Math.toDegrees(Math.atan2(-dy, dx));
+                        double rel = (90.0 - angle + 360.0) % 360.0;
+                        double acc = 0.0;
+                        for (int i = 0; i < vals.length; i++) {
+                            double sweep = (vals[i] * 360.0) / total;
+                            if (rel >= acc && rel <= acc + sweep && onSliceClick != null) {
+                                onSliceClick.accept(filterKeys[i]);
+                                break;
+                            }
+                            acc += sweep;
+                        }
+                    }
+                }
+            });
+        }
+
+        void setCounts(int healthy, int waterDue, int fertDue, int dead) {
+            this.healthy = healthy;
+            this.waterDue = waterDue;
+            this.fertDue = fertDue;
+            this.dead = dead;
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            int total = Math.max(1, healthy + waterDue + fertDue + dead);
+            int size = Math.min(getHeight() - 16, 130);
+            int x = 14;
+            int y = (getHeight() - size) / 2;
+
+            int[] vals = {healthy, waterDue, fertDue, dead};
+            Color[] cols = {
+                    new Color(24, 134, 84),
+                    new Color(18, 118, 152),
+                    new Color(212, 128, 22),
+                    new Color(190, 52, 52)
+            };
+            String[] labels = {"Healthy", "Water Due", "Feed Due", "Dead"};
+
+            double start = 90.0;
+            for (int i = 0; i < vals.length; i++) {
+                double extent = -(vals[i] * 360.0) / total;
+                g2.setColor(cols[i]);
+                g2.fill(new Arc2D.Double(x, y, size, size, start, extent, Arc2D.PIE));
+                start += extent;
+            }
+
+            int hole = size / 2;
+            g2.setColor(Color.WHITE);
+            g2.fillOval(x + (size - hole) / 2, y + (size - hole) / 2, hole, hole);
+
+            int lx = x + size + 24;
+            int ly = y + 10;
+            g2.setFont(new Font("SansSerif", Font.BOLD, 12));
+            for (int i = 0; i < labels.length; i++) {
+                g2.setColor(cols[i]);
+                g2.fill(new RoundRectangle2D.Float(lx, ly + i * 28, 12, 12, 3, 3));
+                g2.setColor(new Color(24, 36, 31));
+                g2.drawString(labels[i] + ": " + vals[i], lx + 20, ly + i * 28 + 11);
+            }
+            g2.dispose();
+        }
+    }
+
+    private static class MetricsBarChartPanel extends JPanel {
+        private List<Plan> plans = new ArrayList<>();
+        private final Consumer<Plant> onPlantClick;
+
+        MetricsBarChartPanel(Consumer<Plant> onPlantClick) {
+            this.onPlantClick = onPlantClick;
+            setOpaque(false);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    if (plans.isEmpty() || onPlantClick == null) return;
+                    int showCount = Math.min(plans.size(), 5);
+                    int w = getWidth() - 24;
+                    int groupW = Math.max(54, w / showCount);
+                    for (int i = 0; i < showCount; i++) {
+                        int gx = 14 + i * groupW;
+                        if (e.getX() >= gx && e.getX() <= gx + groupW - 6) {
+                            onPlantClick.accept(plans.get(i).getPlant());
+                            break;
+                        }
+                    }
+                }
+            });
+        }
+
+        void setPlans(List<Plan> plans) {
+            this.plans = new ArrayList<>(plans);
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            if (plans.isEmpty()) {
+                g2.setColor(new Color(92, 108, 100));
+                g2.drawString("No plants to chart.", 16, 40);
+                g2.dispose();
+                return;
+            }
+
+            // Legend strip at top
+            g2.setFont(new Font("SansSerif", Font.BOLD, 11));
+            g2.setColor(new Color(24, 134, 84));
+            g2.fillRect(14, 4, 10, 10);
+            g2.setColor(new Color(24, 36, 31));
+            g2.drawString("Health", 28, 13);
+
+            g2.setColor(new Color(212, 128, 22));
+            g2.fillRect(76, 4, 10, 10);
+            g2.setColor(new Color(24, 36, 31));
+            g2.drawString("Soil", 90, 13);
+
+            g2.setColor(new Color(18, 118, 152));
+            g2.fillRect(126, 4, 10, 10);
+            g2.setColor(new Color(24, 36, 31));
+            g2.drawString("Moisture", 140, 13);
+
+            int showCount = Math.min(plans.size(), 5);
+            int w = getWidth() - 24;
+            int baseY = getHeight() - 24;
+            int maxBarH = Math.max(36, getHeight() - 56);
+            int groupW = Math.max(54, w / showCount);
+
+            for (int i = 0; i < showCount; i++) {
+                Plant p = plans.get(i).getPlant();
+                int gx = 14 + i * groupW;
+                int bw = 12;
+
+                int hBar = (int) ((p.getHealthScore() / 100.0) * maxBarH);
+                int sBar = (int) ((p.getSoilInfo().getQualityScore() / 100.0) * maxBarH);
+                int mBar = (int) ((p.getSoilInfo().getMoistureLevel() / 100.0) * maxBarH);
+
+                g2.setColor(new Color(24, 134, 84));
+                g2.fillRect(gx, baseY - hBar, bw, hBar);
+
+                g2.setColor(new Color(212, 128, 22));
+                g2.fillRect(gx + bw + 3, baseY - sBar, bw, sBar);
+
+                g2.setColor(new Color(18, 118, 152));
+                g2.fillRect(gx + (bw + 3) * 2, baseY - mBar, bw, mBar);
+
+                g2.setColor(new Color(24, 36, 31));
+                g2.setFont(new Font("SansSerif", Font.BOLD, 11));
+                String shortName = p.getName().length() > 9 ? p.getName().substring(0, 9) : p.getName();
+                g2.drawString(shortName, gx, baseY + 14);
+            }
+            g2.dispose();
+        }
+    }
+
+    private static class SoilTelemetryChartPanel extends JPanel {
+        private List<Plan> plans = new ArrayList<>();
+
+        SoilTelemetryChartPanel() {
+            setOpaque(false);
+        }
+
+        void setPlans(List<Plan> plans) {
+            this.plans = new ArrayList<>(plans);
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            if (plans.isEmpty()) {
+                g2.drawString("No soil telemetry available.", 14, 30);
+                g2.dispose();
+                return;
+            }
+
+            int rows = Math.min(plans.size(), 4);
+            int rowH = Math.max(22, (getHeight() - 8) / rows);
+            int barMaxW = Math.max(120, getWidth() - 250);
+            g2.setFont(new Font("SansSerif", Font.BOLD, 11));
+
+            for (int i = 0; i < rows; i++) {
+                Plant p = plans.get(i).getPlant();
+                int y = 6 + i * rowH;
+                g2.setColor(new Color(24, 36, 31));
+                g2.drawString(p.getName(), 10, y + 13);
+
+                int soilW = (int) ((p.getSoilInfo().getQualityScore() / 100.0) * barMaxW);
+                int moistW = (int) ((p.getSoilInfo().getMoistureLevel() / 100.0) * barMaxW);
+
+                g2.setColor(new Color(228, 238, 233));
+                g2.fillRect(110, y + 2, barMaxW, 7);
+                g2.setColor(new Color(24, 134, 84));
+                g2.fillRect(110, y + 2, soilW, 7);
+
+                g2.setColor(new Color(224, 238, 244));
+                g2.fillRect(110, y + 11, barMaxW, 7);
+                g2.setColor(new Color(18, 118, 152));
+                g2.fillRect(110, y + 11, moistW, 7);
+
+                g2.setColor(new Color(78, 98, 89));
+                g2.drawString("S:" + p.getSoilInfo().getQualityScore() + "% M:" + p.getSoilInfo().getMoistureLevel() + "%",
+                        118 + barMaxW, y + 14);
+            }
+            g2.dispose();
+        }
+    }
+
+    private static class FertilizerReserveChartPanel extends JPanel {
+        private List<Plan> plans = new ArrayList<>();
+
+        FertilizerReserveChartPanel() {
+            setOpaque(false);
+        }
+
+        void setPlans(List<Plan> plans) {
+            this.plans = new ArrayList<>(plans);
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            if (plans.isEmpty()) {
+                g2.drawString("No nutrient reserve data available.", 14, 30);
+                g2.dispose();
+                return;
+            }
+
+            int rows = Math.min(plans.size(), 4);
+            int rowH = Math.max(22, (getHeight() - 8) / rows);
+            int barMaxW = Math.max(120, getWidth() - 250);
+            g2.setFont(new Font("SansSerif", Font.BOLD, 11));
+
+            for (int i = 0; i < rows; i++) {
+                Plant p = plans.get(i).getPlant();
+                int lvl = p.getFertilizerInfo().getLevelPercent();
+                int y = 6 + i * rowH;
+
+                g2.setColor(new Color(24, 36, 31));
+                g2.drawString(p.getName(), 10, y + 14);
+
+                g2.setColor(new Color(235, 239, 236));
+                g2.fillRect(110, y + 4, barMaxW, 12);
+
+                Color c = lvl >= 60 ? new Color(24, 134, 84) : (lvl >= 30 ? new Color(212, 128, 22) : new Color(190, 52, 52));
+                g2.setColor(c);
+                g2.fillRect(110, y + 4, (int) ((lvl / 100.0) * barMaxW), 12);
+
+                g2.setColor(new Color(78, 98, 89));
+                g2.drawString(lvl + "% (" + p.getFertilizerInfo().getFertilizerType() + ")", 118 + barMaxW, y + 14);
+            }
+            g2.dispose();
+        }
+    }
+
     private static class GradientSidebar extends JPanel {
         private Color topColor;
         private Color bottomColor;
@@ -1193,7 +1885,7 @@ public class PlantCareGUI extends JFrame {
         private Color borderColor;
 
         public RoundedPanel(int radius, Color bgColor) {
-            this(radius, bgColor, new Color(216, 226, 221));
+            this(radius, bgColor, new Color(212, 224, 218));
         }
 
         public RoundedPanel(int radius, Color bgColor, Color borderColor) {
@@ -1245,7 +1937,6 @@ public class PlantCareGUI extends JFrame {
             setIconTextGap(7);
             setBorder(new EmptyBorder(7, 13, 7, 13));
             setCursor(new Cursor(Cursor.HAND_CURSOR));
-
             addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseEntered(MouseEvent e) {
@@ -1359,7 +2050,6 @@ public class PlantCareGUI extends JFrame {
             g2.translate(x, y);
             g2.setColor(color);
             g2.setStroke(new BasicStroke(Math.max(1.8f, size / 10f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-
             int s = size;
             switch (type) {
                 case "CHECK_CIRCLE":

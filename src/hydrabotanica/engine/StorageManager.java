@@ -20,7 +20,6 @@ public class StorageManager {
                 SoilInfo s = p.getSoilInfo();
                 FertilizerInfo f = p.getFertilizerInfo();
                 Reminder r = plan.getReminder();
-
                 writer.println("PLANT|"
                         + p.getSpecies() + "|"
                         + clean(p.getName()) + "|"
@@ -38,9 +37,9 @@ public class StorageManager {
                         + f.getIntervalDays() + "|"
                         + clean(r.getDate()) + "|"
                         + clean(r.getTime()) + "|"
-                        + r.isWaterCutOff());
+                        + r.isWaterCutOff() + "|"
+                        + p.getSuggestedDeathDays());
             }
-
             if (noteTexts != null) {
                 for (String note : noteTexts) {
                     writer.println("NOTE|" + clean(note));
@@ -60,7 +59,6 @@ public class StorageManager {
         if (!file.exists()) {
             return false;
         }
-
         BufferedReader reader = null;
         try {
             reader = new BufferedReader(new FileReader(file));
@@ -68,7 +66,6 @@ public class StorageManager {
             while ((line = reader.readLine()) != null) {
                 String[] parts = line.split("\\|");
                 if (parts.length == 0) continue;
-
                 if ("PLANT".equals(parts[0]) && parts.length >= 18) {
                     String species = parts[1];
                     String name = parts[2];
@@ -77,20 +74,17 @@ public class StorageManager {
                     int healthScore = Integer.parseInt(parts[5]);
                     boolean dead = Boolean.parseBoolean(parts[6]);
                     boolean waterCutOff = Boolean.parseBoolean(parts[7]);
-
                     SoilInfo soil = new SoilInfo(
                             parts[8],
                             Integer.parseInt(parts[9]),
                             Integer.parseInt(parts[10])
                     );
-
                     FertilizerInfo fert = new FertilizerInfo(
                             parts[11],
                             Integer.parseInt(parts[12]),
                             Integer.parseInt(parts[13]),
                             Integer.parseInt(parts[14])
                     );
-
                     Plant plant;
                     if ("Succulent".equalsIgnoreCase(species)) {
                         plant = new Succulent(name, days, daysSinceWatered, soil, fert);
@@ -99,15 +93,15 @@ public class StorageManager {
                     } else {
                         plant = new Flower(name, days, daysSinceWatered, soil, fert);
                     }
-
+                    if (parts.length >= 19) {
+                        plant.setSuggestedDeathDays(Integer.parseInt(parts[18]));
+                    }
                     plant.setHealthScore(healthScore);
                     if (dead || waterCutOff) {
                         plant.markDeadAndCutWater("Restored from saved record");
                     }
-
                     Reminder reminder = new Reminder(parts[15], parts[16]);
                     reminder.setWaterCutOff(Boolean.parseBoolean(parts[17]));
-
                     user.getPlans().add(new Plan(plant, reminder));
                 } else if ("NOTE".equals(parts[0]) && parts.length >= 2 && loadedNotes != null) {
                     loadedNotes.add(parts[1]);

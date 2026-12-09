@@ -5,6 +5,7 @@ public abstract class Plant implements WaterAction, FertilizeAction, Reportable,
     private String species;
     private int days;
     private int daysSinceWatered;
+    private int suggestedDeathDays;
     private int healthScore;
     private boolean dead;
     private boolean waterCutOff;
@@ -21,6 +22,7 @@ public abstract class Plant implements WaterAction, FertilizeAction, Reportable,
         this.species = species;
         this.days = days;
         this.daysSinceWatered = daysSinceWatered;
+        this.suggestedDeathDays = MAX_NEGLECT_DAYS_DEAD;
         this.healthScore = 85;
         this.dead = false;
         this.waterCutOff = false;
@@ -54,6 +56,14 @@ public abstract class Plant implements WaterAction, FertilizeAction, Reportable,
 
     public void setDaysSinceWatered(int daysSinceWatered) {
         this.daysSinceWatered = daysSinceWatered;
+    }
+
+    public int getSuggestedDeathDays() {
+        return suggestedDeathDays > 0 ? suggestedDeathDays : MAX_NEGLECT_DAYS_DEAD;
+    }
+
+    public void setSuggestedDeathDays(int suggestedDeathDays) {
+        this.suggestedDeathDays = Math.max(3, Math.min(180, suggestedDeathDays));
     }
 
     public int getHealthScore() {
