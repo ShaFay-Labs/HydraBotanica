@@ -4,7 +4,7 @@ import javax.swing.SwingUtilities;
 
 public class Main {
     public static void main(String[] args) {
-        User u1 = new User("ShaFay");
+        User u1 = new User("ShaFay & SaiF");
         CareController controller = new CareController();
 
         boolean loaded = controller.getStorageManager().loadData(u1, u1.getNoteHistory());
