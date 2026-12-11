@@ -1,0 +1,10 @@
+PLANT|Flower|Marigold Bloom|3|2|100|false|false|Loamy Garden Mix|76|48|Balanced NPK|72|12|21|12-Dec-2026|08:30 AM|false|14|Care Rule: 250 mL every 3d. Moisture balanced. Nutrients steady.
+PLANT|Succulent|Aloe Vera|7|2|100|false|false|Cactus Grit & Perlite|80|30|Succulent Feed|78|18|30|15-Dec-2026|09:00 AM|false|28|Care Rule: 120 mL every 7d. Needs water soon (moisture 30%). Nutrients steady.
+PLANT|Herb|Sweet Basil|2|1|100|false|false|Airy Compost Loam|74|52|Organic Herb Feed|70|10|21|12-Dec-2026|07:30 AM|false|10|Care Rule: 200 mL every 2d. Moisture balanced. Nutrients steady.
+PLANT|Foliage|Monstera Deliciosa|4|2|100|false|false|Peat & Perlite Mix|78|50|Foliage NPK|75|14|28|13-Dec-2026|09:30 AM|false|15|Care Rule: 220 mL every 4d. Moisture balanced. Nutrients steady.
+PLANT|Vegetable|Cherry Tomato|2|1|100|false|false|Rich Vegetable Loam|72|54|Vegetable NPK|68|9|18|12-Dec-2026|08:00 AM|false|9|Care Rule: 320 mL every 2d. Moisture balanced. Nutrients steady.
+PLANT|Fern|Boston Fern|2|2|100|false|false|Humus Moisture Mix|76|56|Gentle Organic Feed|74|15|30|12-Dec-2026|08:45 AM|false|8|Care Rule: 240 mL every 2d. Needs water soon (moisture 56%). Nutrients steady.
+PLANT|Shrub|Boxwood Shrub|5|2|100|false|false|Garden Loam|75|45|Slow-Release Shrub Feed|76|16|42|14-Dec-2026|10:00 AM|false|20|Care Rule: 360 mL every 5d. Moisture balanced. Nutrients steady.
+PLANT|Vine|English Ivy|3|1|100|false|false|Well-Draining Loam|74|49|Balanced NPK|73|11|21|13-Dec-2026|09:15 AM|false|14|Care Rule: 230 mL every 3d. Moisture balanced. Nutrients steady.
+PLANT|Orchid|Phalaenopsis Orchid|5|2|100|false|false|Pine Bark & Moss|77|52|Diluted Orchid Feed|80|14|21|14-Dec-2026|10:30 AM|false|16|Care Rule: 140 mL every 5d. Moisture balanced. Nutrients steady.
+NOTE|Initial multi-species garden seeded across all 9 plant categories.
