@@ -38,7 +38,8 @@ public class StorageManager {
                         + clean(r.getDate()) + "|"
                         + clean(r.getTime()) + "|"
                         + r.isWaterCutOff() + "|"
-                        + p.getSuggestedDeathDays());
+                        + p.getSuggestedDeathDays() + "|"
+                        + clean(p.getAiAdvice()));
             }
             if (noteTexts != null) {
                 for (String note : noteTexts) {
@@ -64,7 +65,7 @@ public class StorageManager {
             reader = new BufferedReader(new FileReader(file));
             String line;
             while ((line = reader.readLine()) != null) {
-                String[] parts = line.split("\\|");
+                String[] parts = line.split("\\|", -1);
                 if (parts.length == 0) continue;
                 if ("PLANT".equals(parts[0]) && parts.length >= 18) {
                     String species = parts[1];
@@ -90,15 +91,30 @@ public class StorageManager {
                         plant = new Succulent(name, days, daysSinceWatered, soil, fert);
                     } else if ("Herb".equalsIgnoreCase(species)) {
                         plant = new HerbPlant(name, days, daysSinceWatered, soil, fert);
+                    } else if ("Foliage".equalsIgnoreCase(species)) {
+                        plant = new FoliagePlant(name, days, daysSinceWatered, soil, fert);
+                    } else if ("Vegetable".equalsIgnoreCase(species)) {
+                        plant = new VegetablePlant(name, days, daysSinceWatered, soil, fert);
+                    } else if ("Fern".equalsIgnoreCase(species)) {
+                        plant = new FernPlant(name, days, daysSinceWatered, soil, fert);
+                    } else if ("Shrub".equalsIgnoreCase(species)) {
+                        plant = new ShrubPlant(name, days, daysSinceWatered, soil, fert);
+                    } else if ("Vine".equalsIgnoreCase(species)) {
+                        plant = new VinePlant(name, days, daysSinceWatered, soil, fert);
+                    } else if ("Orchid".equalsIgnoreCase(species)) {
+                        plant = new OrchidPlant(name, days, daysSinceWatered, soil, fert);
                     } else {
                         plant = new Flower(name, days, daysSinceWatered, soil, fert);
                     }
-                    if (parts.length >= 19) {
+                    if (parts.length >= 19 && !parts[18].isBlank()) {
                         plant.setSuggestedDeathDays(Integer.parseInt(parts[18]));
                     }
                     plant.setHealthScore(healthScore);
                     if (dead || waterCutOff) {
                         plant.markDeadAndCutWater("Restored from saved record");
+                    }
+                    if (parts.length >= 20 && !parts[19].isBlank()) {
+                        plant.setAiAdvice(parts[19]);
                     }
                     Reminder reminder = new Reminder(parts[15], parts[16]);
                     reminder.setWaterCutOff(Boolean.parseBoolean(parts[17]));

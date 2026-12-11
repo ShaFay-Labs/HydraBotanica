@@ -1,41 +1,24 @@
 package hydrabotanica.ai;
 
 public class PlantCareAdvice {
-    private final String plantName;
-    private final String species;
     private final int suggestedDeathDays;
     private final String soilRecommendation;
     private final String fertilizerRecommendation;
-    private final String wateringAndWeatherAdvice;
-    private final String fullResponse;
-    private final boolean fromOnlineApi;
+    private final String wateringRecommendation;
+    private final String summary;
 
     public PlantCareAdvice(
-            String plantName,
-            String species,
             int suggestedDeathDays,
             String soilRecommendation,
             String fertilizerRecommendation,
-            String wateringAndWeatherAdvice,
-            String fullResponse,
-            boolean fromOnlineApi
+            String wateringRecommendation,
+            String summary
     ) {
-        this.plantName = plantName;
-        this.species = species;
-        this.suggestedDeathDays = Math.max(3, Math.min(180, suggestedDeathDays));
+        this.suggestedDeathDays = suggestedDeathDays;
         this.soilRecommendation = soilRecommendation;
         this.fertilizerRecommendation = fertilizerRecommendation;
-        this.wateringAndWeatherAdvice = wateringAndWeatherAdvice;
-        this.fullResponse = fullResponse;
-        this.fromOnlineApi = fromOnlineApi;
-    }
-
-    public String getPlantName() {
-        return plantName;
-    }
-
-    public String getSpecies() {
-        return species;
+        this.wateringRecommendation = wateringRecommendation;
+        this.summary = summary;
     }
 
     public int getSuggestedDeathDays() {
@@ -50,15 +33,11 @@ public class PlantCareAdvice {
         return fertilizerRecommendation;
     }
 
-    public String getWateringAndWeatherAdvice() {
-        return wateringAndWeatherAdvice;
+    public String getWateringRecommendation() {
+        return wateringRecommendation;
     }
 
-    public String getFullResponse() {
-        return fullResponse;
-    }
-
-    public boolean isFromOnlineApi() {
-        return fromOnlineApi;
+    public String getSummary() {
+        return summary;
     }
 }
